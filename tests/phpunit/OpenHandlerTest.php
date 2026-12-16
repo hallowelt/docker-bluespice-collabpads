@@ -97,20 +97,14 @@ class OpenHandlerTest extends TestCase {
 			's_page_title' => $this->pageTitle,
 			's_page_namespace' => NS_MAIN,
 		] );
-		$sessionDAOMock->method( 'getAuthorInSession' )->willReturnCallback( function ( $sessionId, $authorId ) {
-			if ( $authorId === 2 ) {
-				// Author who edited and already left the session
-				return [ 'id' => 2, 'value' => [ 'name' => 'FormerAuthor', 'active' => false ] ];
-			}
-			return [
-				'id' => $this->authorId,
-				'value' => [
-					// It is used after user registration to prove that author has connection with session
-					// Otherwise we'll get "alreadyLoggedIn" message
-					'connection' => [ $this->connectionId ]
-				]
-			];
-		} );
+		$sessionDAOMock->method( 'getAuthorInSession' )->willReturn( [
+			'id' => $this->authorId,
+			'value' => [
+				// It is used after user registration to prove that author has connection with session
+				// Otherwise we'll get "alreadyLoggedIn" message
+				'connection' => [ $this->connectionId ]
+			]
+		] );
 		$sessionDAOMock->method( 'isAuthorInSession' )->willReturn( false );
 		$sessionDAOMock->method( 'getAllAuthorsFromSession' )->willReturn( [
 			[
@@ -121,8 +115,8 @@ class OpenHandlerTest extends TestCase {
 				]
 			]
 		] );
-		$history = [ [ 'a' => 2, 'o' => [ 1, [ '', 'x' ], 1 ] ] ];
-		$sessionDAOMock->method( 'getFullHistoryFromSession' )->willReturn( $history );
+		// To simplify test just empty arrays here for now
+		$sessionDAOMock->method( 'getFullHistoryFromSession' )->willReturn( [] );
 		$sessionDAOMock->method( 'getFullStoresFromSession' )->willReturn( [] );
 
 		$aclAnswer = json_encode( [
@@ -178,7 +172,7 @@ class OpenHandlerTest extends TestCase {
 		$initDocResponse = [
 			'history' => [
 				'start' => 0,
-				'transactions' => $history,
+				'transactions' => [],
 				'stores' => [],
 				'selections' => []
 			],
@@ -188,9 +182,7 @@ class OpenHandlerTest extends TestCase {
 					'realName' => '',
 					'color' => 'some-color'
 				]
-			],
-			// Only connected authors are listed above, but past contributors are still credited
-			'contributors' => [ 'FormerAuthor' ]
+			]
 		];
 
 		// Make sure that author connection for this collaborative session will be added to the DB

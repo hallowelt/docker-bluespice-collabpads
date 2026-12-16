@@ -9,7 +9,6 @@ use MediaWiki\Extension\CollabPads\Backend\EventType;
 use MediaWiki\Extension\CollabPads\Backend\IAuthorDAO;
 use MediaWiki\Extension\CollabPads\Backend\ICollabSessionDAO;
 use MediaWiki\Extension\CollabPads\Backend\Model\Author;
-use MediaWiki\Extension\CollabPads\Backend\Model\Change;
 use Psr\Log\LoggerInterface;
 use Ratchet\ConnectionInterface;
 
@@ -385,48 +384,17 @@ class OpenHandler {
 			];
 		}
 
-		$transactions = $this->sessionDAO->getFullHistoryFromSession( $config['sessionId'] ) ?: [];
-
 		$response = [
 			'history' => [
 				"start" => 0,
-				"transactions" => $transactions,
+				"transactions" => $this->sessionDAO->getFullHistoryFromSession( $config['sessionId'] ) ?: [],
 				"stores" => $this->sessionDAO->getFullStoresFromSession( $config['sessionId'] ) ?: [],
 				"selections" => $this->sessionDAO->getFullSelectionsFromSession( $config['sessionId'] ) ?: []
 			],
-			// Currently connected authors, shown in the editor UI
-			"authors" => $sessionAuthors,
-			// Names of everyone who changed the document, including authors who left.
-			// Credited as revision participants on save.
-			"contributors" => $this->getContributorNames( $config['sessionId'], $transactions )
+			"authors" => $sessionAuthors
 		];
 
 		return $this->response( EventType::CONTENT, 'initDoc', json_encode( $response ) );
-	}
-
-	/**
-	 * Names of everyone who made changes in the session, including authors who already left
-	 *
-	 * @param int $sessionId
-	 * @param array $transactions Serialized session history
-	 * @return string[]
-	 */
-	private function getContributorNames( int $sessionId, array $transactions ): array {
-		$authorIds = [];
-		foreach ( ( new Change( 0, $transactions, [], [] ) )->getTransactions() as $transaction ) {
-			if ( $transaction->getAuthor() !== null ) {
-				$authorIds[$transaction->getAuthor()] = true;
-			}
-		}
-
-		$names = [];
-		foreach ( array_keys( $authorIds ) as $authorId ) {
-			$author = $this->sessionDAO->getAuthorInSession( $sessionId, $authorId );
-			if ( isset( $author['value']['name'] ) ) {
-				$names[] = $author['value']['name'];
-			}
-		}
-		return $names;
 	}
 
 	/**
