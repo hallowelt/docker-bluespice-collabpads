@@ -4,3 +4,4 @@
 config.php
 .env
 /.phpunit.result.cache
+/tests/bench/out/

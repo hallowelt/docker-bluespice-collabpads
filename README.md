@@ -114,6 +114,8 @@ tests/run-integration.sh                    # SQL store against MariaDB 11.8 and
 tests/run-bench.sh                          # database benchmark (Docker)
 ```
 
+- `tests/bench/sessionsim.php`: simulates the database load of backend nodes with users editing,
+  to check whether a database server copes with it. See [Session simulator](#session-simulator).
 - `tests/parity/`: generates rebase scenarios with VisualEditor's own JavaScript and checks that
   the PHP rebaser gives the same results. See [tests/parity/README.md](tests/parity/README.md).
 - `tests/load/`: WebSocket load generator (Node.js >= 22.4, no npm dependencies) that simulates
@@ -127,3 +129,38 @@ tests/run-bench.sh                          # database benchmark (Docker)
 
   The backend must use `COLLABPADS_BACKEND_WIKI_BASEURL=http://127.0.0.1:18099`, where the
   load generator serves a fake ACL endpoint.
+
+### Session simulator
+`tests/bench/sessionsim.php` produces the database traffic of backend nodes with editing users, without
+WebSockets or a wiki: it calls the backend's own `SqlSessionStore` and `ChangeWriter`, with the timers of
+`bin/server.php` (write-behind flush, lease renewal, idle unload) and the session lifecycle of
+`SessionManager` (open, join, type, save/delete or leave/unload, reopen). Every `--nodes` is one process
+with its own connection, like one backend node. Users type with `--rate` edits per second and submit at
+most every 250 ms, like the VisualEditor client. `--help` lists all options.
+
+It writes into tables with the prefix `cpsim_` (created if missing; `--prefix` to change it), under a
+wiki ID of its own, and deletes its rows at the end (`--keep-data` keeps them, `--drop-tables` drops the
+tables). Ctrl+C stops it cleanly.
+
+Every `--report-interval` seconds it prints the edits and change rows per second, the write transactions
+(flushes) per second and their latency, the time from a submission until it is written (`lag`), the
+backlog of a node, the share of time a node's loop waited for the database (`busy%`: a real node can
+not serve its users meanwhile), errors, and global status of the database server (e.g. redo/WAL bytes,
+fsyncs, row lock waits, Galera flow control; these include all other clients of the server). At the end it
+prints latencies per operation, server totals, table sizes and an assessment. `--csv` and `--json` save
+the results.
+
+Locally, against a throw-away database container:
+```bash
+tests/run-sessionsim.sh mysql --nodes 2 --sessions 50 --users 2-8 --duration 120   # or postgres
+```
+
+Against a real database server, with the backend image and the backend's environment (`COLLABPADS_BACKEND_DB_*`):
+```bash
+docker run --rm -it --env-file collabpads.env -v "$PWD/tests/bench/sessionsim.php:/sim.php:ro" \
+  --entrypoint php <backend image> /sim.php --sessions 200 --users 2-8 --rate 2 --duration 600 \
+  --session-lifetime 300 --think-time 20 --burst 30 --prefill-sessions 500
+```
+In Kubernetes, copy the file into a pod of the backend image (`kubectl cp`) and run it there with `php`.
+The database user needs `CREATE` for the tables. With `--prefix` set to the backend's prefix, it writes into
+the backend's tables, but only rows of its own.
